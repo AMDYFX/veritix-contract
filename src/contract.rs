@@ -21,11 +21,6 @@ fn initialize_state(e: &Env, admin_addr: &Address, meta: &TokenMetadata) {
 
 #[contractimpl]
 impl VeriTixPay {
-    /// Atomic constructor running at deploy time.
-    pub fn __constructor(e: Env, admin_addr: Address) {
-        initialize_state(&e, &admin_addr, &metadata::defaults(&e));
-    }
-
     /// Sets the admin and the default token metadata.
     ///
     /// One-shot: a second call is rejected rather than silently replacing the
