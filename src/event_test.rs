@@ -30,6 +30,12 @@ fn last_event_data_items(e: &Env) -> std::vec::Vec<xdr::ScVal> {
     items
 }
 
+/// An `i128` as the `ScVal` the contract publishes it as.
+fn sc_i128(e: &Env, v: i128) -> xdr::ScVal {
+    let val: soroban_sdk::Val = v.into_val(e);
+    xdr::ScVal::from_val(e, &val)
+}
+
 #[test]
 fn mint_event_matches_the_sep41_shape() {
     let f = Fixture::new();
@@ -45,7 +51,7 @@ fn mint_event_matches_the_sep41_shape() {
             xdr::ScVal::from_val(&f.e, &holder.to_val()),
         ]
     );
-    assert_eq!(data, xdr::ScVal::from_val(&f.e, &1_000i128.into_val(&f.e)));
+    assert_eq!(data, sc_i128(&f.e, 1_000));
 }
 
 #[test]
@@ -63,7 +69,7 @@ fn burn_event_matches_the_sep41_shape() {
             xdr::ScVal::from_val(&f.e, &holder.to_val()),
         ]
     );
-    assert_eq!(data, xdr::ScVal::from_val(&f.e, &400i128.into_val(&f.e)));
+    assert_eq!(data, sc_i128(&f.e, 400));
 }
 
 #[test]
@@ -83,7 +89,7 @@ fn transfer_event_matches_the_sep41_shape() {
             xdr::ScVal::from_val(&f.e, &to.to_val()),
         ]
     );
-    assert_eq!(data, xdr::ScVal::from_val(&f.e, &250i128.into_val(&f.e)));
+    assert_eq!(data, sc_i128(&f.e, 250));
 }
 
 #[test]
@@ -106,7 +112,7 @@ fn transfer_from_emits_the_same_transfer_event_as_transfer() {
             xdr::ScVal::from_val(&f.e, &to.to_val()),
         ]
     );
-    assert_eq!(data, xdr::ScVal::from_val(&f.e, &250i128.into_val(&f.e)));
+    assert_eq!(data, sc_i128(&f.e, 250));
 }
 
 #[test]
@@ -129,10 +135,7 @@ fn transfer_with_memo_keeps_the_standard_topics_and_adds_the_memo() {
     );
     let items = last_event_data_items(&f.e);
     assert_eq!(items.len(), 2);
-    assert_eq!(
-        items[0],
-        xdr::ScVal::from_val(&f.e, &250i128.into_val(&f.e))
-    );
+    assert_eq!(items[0], sc_i128(&f.e, 250));
     assert_eq!(items[1], xdr::ScVal::from_val(&f.e, &note.to_val()));
 }
 
@@ -154,10 +157,9 @@ fn approve_event_matches_the_sep41_shape() {
             xdr::ScVal::from_val(&f.e, &spender.to_val()),
         ]
     );
-    assert_eq!(
-        data,
-        xdr::ScVal::from_val(&f.e, &vec![&f.e, 400i128, expiry].to_val())
-    );
+    let expected: soroban_sdk::Vec<soroban_sdk::Val> =
+        vec![&f.e, 400i128.into_val(&f.e), expiry.into_val(&f.e)];
+    assert_eq!(data, xdr::ScVal::from_val(&f.e, &expected.to_val()));
 }
 
 #[test]
@@ -176,7 +178,7 @@ fn clawback_event_matches_the_sep41_shape() {
             xdr::ScVal::from_val(&f.e, &from.to_val()),
         ]
     );
-    assert_eq!(data, xdr::ScVal::from_val(&f.e, &400i128.into_val(&f.e)));
+    assert_eq!(data, sc_i128(&f.e, 400));
 }
 
 #[test]
@@ -197,7 +199,7 @@ fn burn_from_emits_the_same_burn_event_as_burn() {
             xdr::ScVal::from_val(&f.e, &from.to_val()),
         ]
     );
-    assert_eq!(data, xdr::ScVal::from_val(&f.e, &400i128.into_val(&f.e)));
+    assert_eq!(data, sc_i128(&f.e, 400));
 }
 
 #[test]
@@ -232,7 +234,7 @@ fn escrow_locks_do_not_change_event_shapes() {
         topics[0],
         xdr::ScVal::from_val(&f.e, &symbol_short!("transfer").to_val())
     );
-    assert_eq!(data, xdr::ScVal::from_val(&f.e, &100i128.into_val(&f.e)));
+    assert_eq!(data, sc_i128(&f.e, 100));
     assert_eq!(f.e.events().all().events().len(), 2);
 }
 
@@ -250,7 +252,7 @@ fn supply_cap_never_appears_in_an_event() {
         topics[0],
         xdr::ScVal::from_val(&f.e, &symbol_short!("mint").to_val())
     );
-    assert_eq!(data, xdr::ScVal::from_val(&f.e, &1_000i128.into_val(&f.e)));
+    assert_eq!(data, sc_i128(&f.e, 1_000));
 }
 
 #[test]

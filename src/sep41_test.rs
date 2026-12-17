@@ -19,7 +19,7 @@ fn last_topics(e: &soroban_sdk::Env) -> std::vec::Vec<xdr::ScVal> {
     let xdr::ContractEventBody::V0(body) = &last.body else {
         panic!("expected a v0 contract event");
     };
-    body.topics.clone()
+    body.topics.to_vec()
 }
 
 // ---- Metadata ------------------------------------------------------------
@@ -134,10 +134,7 @@ fn total_holders_and_get_holders_report_the_holder_set() {
     f.client.burn(&alice, &1_000);
     assert_eq!(f.client.total_holders(), 1);
     assert_eq!(f.client.get_holders(), vec![&f.e, bob.clone()]);
-    assert_eq!(
-        f.client.get_holders().len(),
-        usize::try_from(f.client.total_holders()).unwrap()
-    );
+    assert_eq!(f.client.get_holders().len(), f.client.total_holders());
 }
 
 // ---- Allowances ----------------------------------------------------------
