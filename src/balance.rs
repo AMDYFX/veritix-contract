@@ -251,6 +251,8 @@ pub fn decrease_supply(e: &Env, amount: i128) {
 /// before the supply counter moves, and the amount is validated first.
 pub fn burn(e: &Env, from: &Address, amount: i128) {
     require_positive_amount(amount);
+    control::require_not_paused(e);
+    control::require_not_frozen(e, from);
     debit(e, from, amount);
     decrease_supply(e, amount);
     Burn {
@@ -258,6 +260,61 @@ pub fn burn(e: &Env, from: &Address, amount: i128) {
         amount,
     }
     .publish(e);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soroban_sdk::{contract, contractimpl, testutils::Address as _, Address};
+
+    #[contract]
+    pub struct BalanceHarness;
+
+    #[contractimpl]
+    impl BalanceHarness {
+        pub fn noop() {}
+    }
+
+    fn burn_panics(e: &Env, from: &Address) -> bool {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            burn(e, from, 100);
+        }))
+        .is_err()
+    }
+
+    #[test]
+    fn burn_is_rejected_when_paused() {
+        let e = Env::default();
+        let contract = e.register(BalanceHarness, ());
+        let from = Address::generate(&e);
+
+        e.as_contract(&contract, || {
+            credit(&e, &from, 100);
+            increase_supply(&e, 100);
+            control::set_paused(&e, true);
+
+            assert!(burn_panics(&e, &from));
+            assert_eq!(balance_of(&e, &from), 100);
+            assert_eq!(total_supply(&e), 100);
+        });
+    }
+
+    #[test]
+    fn burn_is_rejected_when_holder_is_frozen() {
+        let e = Env::default();
+        let contract = e.register(BalanceHarness, ());
+        let from = Address::generate(&e);
+
+        e.as_contract(&contract, || {
+            credit(&e, &from, 100);
+            increase_supply(&e, 100);
+            control::set_frozen(&e, &from, true);
+
+            assert!(burn_panics(&e, &from));
+            assert_eq!(balance_of(&e, &from), 100);
+            assert_eq!(total_supply(&e), 100);
+        });
+    }
 }
 
 /// Recovers `amount` of `from`'s tokens for the admin, taking them out of
