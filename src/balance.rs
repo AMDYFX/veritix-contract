@@ -1,6 +1,6 @@
 use crate::control;
 use crate::events::{self, Burn, Clawback, Mint, Transfer};
-use crate::storage_types::DataKey;
+use crate::storage_types::{bump_persistent, DataKey};
 use crate::validation::require_positive_amount;
 use soroban_sdk::{Address, Bytes, Env, Vec};
 
@@ -22,18 +22,26 @@ pub fn max_supply(e: &Env) -> i128 {
 
 /// Tokens held by `account`. An absent key means a zero balance.
 pub fn balance_of(e: &Env, account: &Address) -> i128 {
-    e.storage()
-        .persistent()
-        .get(&DataKey::BalanceOf(account.clone()))
-        .unwrap_or(0)
+    let key = DataKey::BalanceOf(account.clone());
+    match e.storage().persistent().get(&key) {
+        Some(balance) => {
+            bump_persistent(e, &key);
+            balance
+        }
+        None => 0,
+    }
 }
 
 /// The portion of `account`'s balance held by an active escrow.
 pub fn escrow_locked(e: &Env, account: &Address) -> i128 {
-    e.storage()
-        .persistent()
-        .get(&DataKey::EscrowLocked(account.clone()))
-        .unwrap_or(0)
+    let key = DataKey::EscrowLocked(account.clone());
+    match e.storage().persistent().get(&key) {
+        Some(locked) => {
+            bump_persistent(e, &key);
+            locked
+        }
+        None => 0,
+    }
 }
 
 /// Tokens `account` may actually move: its balance less anything locked in an
@@ -58,10 +66,13 @@ pub fn spendable_balance(e: &Env, account: &Address) -> i128 {
 /// burn, clawback, dispute settlement) keeps it in step without having to
 /// remember to.
 pub(crate) fn holders(e: &Env) -> Vec<Address> {
-    e.storage()
-        .persistent()
-        .get(&DataKey::Holders)
-        .unwrap_or_else(|| Vec::new(e))
+    match e.storage().persistent().get(&DataKey::Holders) {
+        Some(holders) => {
+            bump_persistent(e, &DataKey::Holders);
+            holders
+        }
+        None => Vec::new(e),
+    }
 }
 
 /// Records `account` as a holder unless it already is.
@@ -74,6 +85,16 @@ fn add_holder(e: &Env, account: &Address) {
     if !index.contains(account.clone()) {
         index.push_back(account.clone());
         e.storage().persistent().set(&DataKey::Holders, &index);
+        bump_persistent(e, &DataKey::Holders);
+    }
+}
+
+fn remove_holder(e: &Env, account: &Address) {
+    let mut index = holders(e);
+    if let Some(position) = index.first_index_of(account.clone()) {
+        index.remove(position);
+        e.storage().persistent().set(&DataKey::Holders, &index);
+        bump_persistent(e, &DataKey::Holders);
     }
 }
 
@@ -128,9 +149,9 @@ pub fn credit(e: &Env, account: &Address, amount: i128) {
     let new_balance = previous
         .checked_add(amount)
         .unwrap_or_else(|| panic!("BalanceOverflow: {} credit would overflow i128", amount));
-    e.storage()
-        .persistent()
-        .set(&DataKey::BalanceOf(account.clone()), &new_balance);
+    let key = DataKey::BalanceOf(account.clone());
+    e.storage().persistent().set(&key, &new_balance);
+    bump_persistent(e, &key);
     if previous == 0 {
         add_holder(e, account);
     }
@@ -160,9 +181,9 @@ pub fn debit(e: &Env, account: &Address, amount: i128) {
             .remove(&DataKey::BalanceOf(account.clone()));
         remove_holder(e, account);
     } else {
-        e.storage()
-            .persistent()
-            .set(&DataKey::BalanceOf(account.clone()), &new_balance);
+        let key = DataKey::BalanceOf(account.clone());
+        e.storage().persistent().set(&key, &new_balance);
+        bump_persistent(e, &key);
     }
 }
 
