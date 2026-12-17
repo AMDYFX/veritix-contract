@@ -3,7 +3,7 @@
 use soroban_sdk::{token, Address, Env, Vec};
 
 use crate::balance;
-use crate::storage_types::{DataKey, RecurringExecution, RecurringPayment};
+use crate::storage_types::{bump_persistent, DataKey, RecurringExecution, RecurringPayment};
 use crate::validation::require_positive_amount;
 
 /// Maximum number of successful charges retained for each schedule.
@@ -35,11 +35,12 @@ pub fn create(
         .sequence()
         .checked_add(interval_ledgers)
         .unwrap_or_else(|| panic!("RecurringLedgerOverflow: next execution ledger overflows"));
-    let id: u64 = e
-        .storage()
-        .persistent()
-        .get(&DataKey::RecurringCount)
-        .unwrap_or(0);
+    let count_key = DataKey::RecurringCount;
+    let stored_id: Option<u64> = e.storage().persistent().get(&count_key);
+    if stored_id.is_some() {
+        bump_persistent(e, &count_key);
+    }
+    let id = stored_id.unwrap_or(0);
     let next_id = id
         .checked_add(1)
         .unwrap_or_else(|| panic!("RecurringIdOverflow: schedule id overflows"));
@@ -54,40 +55,43 @@ pub fn create(
         paused: false,
     };
 
-    e.storage()
-        .persistent()
-        .set(&DataKey::Recurring(id), &schedule);
-    e.storage()
-        .persistent()
-        .set(&DataKey::RecurringCount, &next_id);
+    let recurring_key = DataKey::Recurring(id);
+    e.storage().persistent().set(&recurring_key, &schedule);
+    bump_persistent(e, &recurring_key);
+    e.storage().persistent().set(&count_key, &next_id);
+    bump_persistent(e, &count_key);
 
     let mut payer_ids = recurring_ids_for_payer(e, payer);
     if payer_ids.len() >= MAX_RECURRING_PER_ADDRESS {
         panic!("RecurringIndexFull: payer has reached the recurring schedule limit");
     }
     payer_ids.push_back(id);
-    e.storage()
-        .persistent()
-        .set(&DataKey::PayerRecurrings(payer.clone()), &payer_ids);
+    let payer_key = DataKey::PayerRecurrings(payer.clone());
+    e.storage().persistent().set(&payer_key, &payer_ids);
+    bump_persistent(e, &payer_key);
 
     let mut payee_ids = recurring_ids_for_payee(e, payee);
     if payee_ids.len() >= MAX_RECURRING_PER_ADDRESS {
         panic!("RecurringIndexFull: payee has reached the recurring schedule limit");
     }
     payee_ids.push_back(id);
-    e.storage()
-        .persistent()
-        .set(&DataKey::PayeeRecurrings(payee.clone()), &payee_ids);
+    let payee_key = DataKey::PayeeRecurrings(payee.clone());
+    e.storage().persistent().set(&payee_key, &payee_ids);
+    bump_persistent(e, &payee_key);
 
     id
 }
 
 /// Reads a recurring schedule by id.
 pub fn get_recurring(e: &Env, recurring_id: u64) -> RecurringPayment {
-    e.storage()
+    let key = DataKey::Recurring(recurring_id);
+    let schedule = e
+        .storage()
         .persistent()
-        .get::<_, RecurringPayment>(&DataKey::Recurring(recurring_id))
-        .unwrap_or_else(|| panic!("RecurringNotFound: payment {} does not exist", recurring_id))
+        .get::<_, RecurringPayment>(&key)
+        .unwrap_or_else(|| panic!("RecurringNotFound: payment {} does not exist", recurring_id));
+    bump_persistent(e, &key);
+    schedule
 }
 
 /// Whether the recurring schedule at `recurring_id` is active and not paused.
@@ -106,6 +110,7 @@ pub fn get_recurring_by_payer(e: &Env, payer: &soroban_sdk::Address) -> Vec<Recu
             .persistent()
             .get::<_, RecurringPayment>(&DataKey::Recurring(id))
         {
+            bump_persistent(e, &DataKey::Recurring(id));
             schedules.push_back(schedule);
         }
     }
@@ -113,18 +118,26 @@ pub fn get_recurring_by_payer(e: &Env, payer: &soroban_sdk::Address) -> Vec<Recu
 }
 
 fn recurring_ids_for_payer(e: &Env, payer: &soroban_sdk::Address) -> Vec<u64> {
-    e.storage()
-        .persistent()
-        .get(&DataKey::PayerRecurrings(payer.clone()))
-        .unwrap_or_else(|| Vec::new(e))
+    let key = DataKey::PayerRecurrings(payer.clone());
+    let ids = e.storage().persistent().get(&key);
+    if let Some(ids) = ids {
+        bump_persistent(e, &key);
+        ids
+    } else {
+        Vec::new(e)
+    }
 }
 
 /// Returns the recurring schedule ids associated with `payee`.
 pub fn recurring_ids_for_payee(e: &Env, payee: &soroban_sdk::Address) -> Vec<u64> {
-    e.storage()
-        .persistent()
-        .get(&DataKey::PayeeRecurrings(payee.clone()))
-        .unwrap_or_else(|| Vec::new(e))
+    let key = DataKey::PayeeRecurrings(payee.clone());
+    let ids = e.storage().persistent().get(&key);
+    if let Some(ids) = ids {
+        bump_persistent(e, &key);
+        ids
+    } else {
+        Vec::new(e)
+    }
 }
 
 /// Returns the number of schedules indexed for `payee`.
@@ -147,6 +160,7 @@ pub fn execute_recurring(e: &Env, recurring_id: u64) {
         .persistent()
         .get::<_, RecurringPayment>(&key)
         .unwrap_or_else(|| panic!("RecurringNotFound: payment {} does not exist", recurring_id));
+    bump_persistent(e, &key);
 
     if !schedule.active {
         panic!("RecurringInactive: payment {} is inactive", recurring_id);
@@ -182,6 +196,7 @@ pub fn execute_recurring(e: &Env, recurring_id: u64) {
 
     schedule.next_execution = next_execution;
     e.storage().persistent().set(&key, &schedule);
+    bump_persistent(e, &key);
     record_execution(e, recurring_id, schedule.amount);
 }
 
@@ -194,6 +209,7 @@ pub fn pause_recurring(e: &Env, caller: &Address, recurring_id: u64) {
         .persistent()
         .get::<_, RecurringPayment>(&key)
         .unwrap_or_else(|| panic!("RecurringNotFound: payment {} does not exist", recurring_id));
+    bump_persistent(e, &key);
 
     if caller != &schedule.payer && caller != &schedule.payee {
         panic!("Unauthorized: caller is neither payer nor payee");
@@ -203,6 +219,7 @@ pub fn pause_recurring(e: &Env, caller: &Address, recurring_id: u64) {
     }
     schedule.paused = true;
     e.storage().persistent().set(&key, &schedule);
+    bump_persistent(e, &key);
 }
 
 /// Resumes a paused recurring schedule. Must be called by payer or payee.
@@ -217,6 +234,7 @@ pub fn resume_recurring(e: &Env, caller: &Address, recurring_id: u64) {
         .persistent()
         .get::<_, RecurringPayment>(&key)
         .unwrap_or_else(|| panic!("RecurringNotFound: payment {} does not exist", recurring_id));
+    bump_persistent(e, &key);
 
     if caller != &schedule.payer && caller != &schedule.payee {
         panic!("Unauthorized: caller is neither payer nor payee");
@@ -232,6 +250,7 @@ pub fn resume_recurring(e: &Env, caller: &Address, recurring_id: u64) {
             .unwrap_or_else(|| panic!("RecurringLedgerOverflow: next execution ledger overflows"));
     }
     e.storage().persistent().set(&key, &schedule);
+    bump_persistent(e, &key);
 }
 
 /// Records a successful charge, keeping only the newest entries.
@@ -239,11 +258,14 @@ pub fn resume_recurring(e: &Env, caller: &Address, recurring_id: u64) {
 /// Call this only after the token transfer has succeeded.
 pub fn record_execution(e: &Env, recurring_id: u64, amount: i128) {
     let key = DataKey::RecurringHistory(recurring_id);
-    let mut history = e
+    let stored_history = e
         .storage()
         .persistent()
-        .get::<_, Vec<RecurringExecution>>(&key)
-        .unwrap_or_else(|| Vec::new(e));
+        .get::<_, Vec<RecurringExecution>>(&key);
+    if stored_history.is_some() {
+        bump_persistent(e, &key);
+    }
+    let mut history = stored_history.unwrap_or_else(|| Vec::new(e));
 
     while history.len() >= MAX_RECURRING_HISTORY {
         history.remove(0);
@@ -253,16 +275,21 @@ pub fn record_execution(e: &Env, recurring_id: u64, amount: i128) {
         amount,
     });
     e.storage().persistent().set(&key, &history);
+    bump_persistent(e, &key);
 }
 
 /// Returns the retained successful charge history for `recurring_id`.
 ///
 /// Returns an empty vector if no charge has been recorded for the schedule.
 pub fn get_recurring_history(e: &Env, recurring_id: u64) -> Vec<RecurringExecution> {
-    e.storage()
-        .persistent()
-        .get(&DataKey::RecurringHistory(recurring_id))
-        .unwrap_or_else(|| Vec::new(e))
+    let key = DataKey::RecurringHistory(recurring_id);
+    let history = e.storage().persistent().get(&key);
+    if let Some(history) = history {
+        bump_persistent(e, &key);
+        history
+    } else {
+        Vec::new(e)
+    }
 }
 
 /// Cancels an active recurring schedule. Must be called by payer or payee.
@@ -277,6 +304,7 @@ pub fn cancel_recurring(e: &Env, caller: &soroban_sdk::Address, recurring_id: u6
         .persistent()
         .get::<_, RecurringPayment>(&key)
         .unwrap_or_else(|| panic!("RecurringNotFound: payment {} does not exist", recurring_id));
+    bump_persistent(e, &key);
 
     if caller != &schedule.payer && caller != &schedule.payee {
         panic!("Unauthorized: caller is neither payer nor payee");
@@ -287,9 +315,11 @@ pub fn cancel_recurring(e: &Env, caller: &soroban_sdk::Address, recurring_id: u6
 
     schedule.active = false;
     e.storage().persistent().set(&key, &schedule);
+    bump_persistent(e, &key);
 
     let payer_key = DataKey::PayerRecurrings(schedule.payer.clone());
     if let Some(payer_ids) = e.storage().persistent().get::<_, Vec<u64>>(&payer_key) {
+        bump_persistent(e, &payer_key);
         let mut new_ids = Vec::new(e);
         for id in payer_ids.iter() {
             if id != recurring_id {
@@ -297,10 +327,12 @@ pub fn cancel_recurring(e: &Env, caller: &soroban_sdk::Address, recurring_id: u6
             }
         }
         e.storage().persistent().set(&payer_key, &new_ids);
+        bump_persistent(e, &payer_key);
     }
 
     let payee_key = DataKey::PayeeRecurrings(schedule.payee.clone());
     if let Some(payee_ids) = e.storage().persistent().get::<_, Vec<u64>>(&payee_key) {
+        bump_persistent(e, &payee_key);
         let mut new_ids = Vec::new(e);
         for id in payee_ids.iter() {
             if id != recurring_id {
@@ -308,6 +340,7 @@ pub fn cancel_recurring(e: &Env, caller: &soroban_sdk::Address, recurring_id: u6
             }
         }
         e.storage().persistent().set(&payee_key, &new_ids);
+        bump_persistent(e, &payee_key);
     }
 
     crate::events::RecurringCancelled {
