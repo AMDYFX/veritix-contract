@@ -36,7 +36,7 @@ fn name_symbol_and_decimals_are_reported() {
 fn metadata_can_be_supplied_at_initialization() {
     let e = soroban_sdk::Env::default();
     e.mock_all_auths();
-    let contract_id = e.register_contract(None, crate::contract::VeriTixPay);
+    let contract_id = e.register(crate::contract::VeriTixPay, ());
     let client = crate::contract::VeriTixPayClient::new(&e, &contract_id);
     let admin = Address::generate(&e);
 
@@ -395,7 +395,6 @@ fn non_positive_amounts_are_rejected_everywhere() {
         let holder = &holder;
         let other = &other;
         let spender = &spender;
-        let expiry = &expiry;
         assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             client.transfer(holder, other, &amount);
         }))

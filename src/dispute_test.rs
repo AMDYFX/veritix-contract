@@ -105,7 +105,7 @@ fn escrow_status(e: &Env, cid: &Address, id: u32) -> EscrowStatus {
 fn setup() -> (Env, Address, Address, Address, Address, u32) {
     let e = Env::default();
     e.mock_all_auths();
-    let cid = e.register_contract(None, DisputeHarness);
+    let cid = e.register(DisputeHarness, ());
     let resolver = Address::generate(&e);
     let depositor = Address::generate(&e);
     let beneficiary = Address::generate(&e);
