@@ -4,8 +4,8 @@ use crate::storage_types::{DataKey, DisputeRecord, DisputeStatus};
 use soroban_sdk::{Address, Env, Vec};
 
 /// Indexes a newly raised dispute under its claimant and in the global dispute list.
-pub fn index_dispute(e: &Env, claimant: &Address, escrow_id: u64) {
-    let mut claimant_disputes: Vec<u64> = e
+pub fn index_dispute(e: &Env, claimant: &Address, escrow_id: u32) {
+    let mut claimant_disputes: Vec<u32> = e
         .storage()
         .persistent()
         .get(&DataKey::ClaimantDisputes(claimant.clone()))
@@ -15,7 +15,7 @@ pub fn index_dispute(e: &Env, claimant: &Address, escrow_id: u64) {
         .persistent()
         .set(&DataKey::ClaimantDisputes(claimant.clone()), &claimant_disputes);
 
-    let mut all_disputes: Vec<u64> = e
+    let mut all_disputes: Vec<u32> = e
         .storage()
         .persistent()
         .get(&DataKey::DisputeIds)
@@ -28,7 +28,7 @@ pub fn index_dispute(e: &Env, claimant: &Address, escrow_id: u64) {
 
 /// Returns `(open_count, resolved_count, expired_count)` across all disputes.
 pub fn dispute_stats(e: &Env) -> (u32, u32, u32) {
-    let all_disputes: Vec<u64> = e
+    let all_disputes: Vec<u32> = e
         .storage()
         .persistent()
         .get(&DataKey::DisputeIds)
@@ -55,7 +55,7 @@ pub fn dispute_stats(e: &Env) -> (u32, u32, u32) {
 
 /// Returns all dispute records raised by `claimant`.
 pub fn get_disputes_by_claimant(e: &Env, claimant: &Address) -> Vec<DisputeRecord> {
-    let ids: Vec<u64> = e
+    let ids: Vec<u32> = e
         .storage()
         .persistent()
         .get(&DataKey::ClaimantDisputes(claimant.clone()))
