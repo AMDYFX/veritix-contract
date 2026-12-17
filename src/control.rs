@@ -1,4 +1,4 @@
-use crate::storage_types::DataKey;
+use crate::storage_types::{bump_persistent, DataKey};
 use soroban_sdk::{Address, Env};
 
 /// Whether the whole contract is currently paused.
@@ -34,10 +34,12 @@ pub fn set_paused(e: &Env, paused: bool) {
 
 /// Whether `account` is frozen and cannot move tokens.
 pub fn is_frozen(e: &Env, account: &Address) -> bool {
-    e.storage()
-        .persistent()
-        .get(&DataKey::Frozen(account.clone()))
-        .unwrap_or(false)
+    let key = DataKey::Frozen(account.clone());
+    let frozen = e.storage().persistent().get(&key);
+    if frozen.is_some() {
+        bump_persistent(e, &key);
+    }
+    frozen.unwrap_or(false)
 }
 
 /// Panics when `account` is frozen.
@@ -52,13 +54,11 @@ pub fn require_not_frozen(e: &Env, account: &Address) {
 /// A frozen account keeps its balance: freezing blocks movement, it is not a
 /// clawback, so the tokens stay in total supply and stay visible to the owner.
 pub fn set_frozen(e: &Env, account: &Address, frozen: bool) {
+    let key = DataKey::Frozen(account.clone());
     if frozen {
-        e.storage()
-            .persistent()
-            .set(&DataKey::Frozen(account.clone()), &true);
+        e.storage().persistent().set(&key, &true);
+        bump_persistent(e, &key);
     } else {
-        e.storage()
-            .persistent()
-            .remove(&DataKey::Frozen(account.clone()));
+        e.storage().persistent().remove(&key);
     }
 }
