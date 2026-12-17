@@ -677,6 +677,19 @@ impl VeriTixPay {
         bump_instance(&e);
         crate::dispute_stats::dispute_stats(&e)
     }
+
+    /// Replaces one recipient without changing that recipient's share.
+    ///
+    /// Authorization is enforced inside `splitter::replace_split_recipient`.
+    pub fn replace_split_recipient(
+        e: Env,
+        split_id: u64,
+        old_recipient: Address,
+        new_recipient: Address,
+    ) -> Result<(), crate::splitter::SplitterError> {
+        bump_instance(&e);
+        crate::splitter::replace_split_recipient(&e, split_id, old_recipient, new_recipient)
+    }
 }
 
 #[cfg(test)]
@@ -1045,7 +1058,11 @@ mod tests {
         );
         assert_eq!(
             last_data(&f.e),
-            xdr::ScVal::from_val(&f.e, &vec![&f.e, v(&f.e, id), v(&f.e, 750i128)])
+            xdr::ScVal::try_from_val(
+                &f.e,
+                &vec![&f.e, v(&f.e, id), v(&f.e, 750i128)]
+            )
+            .unwrap()
         );
     }
 
@@ -1211,10 +1228,11 @@ mod tests {
 
         assert_eq!(
             last_data(&f.e),
-            xdr::ScVal::from_val(
+            xdr::ScVal::try_from_val(
                 &f.e,
                 &vec![&f.e, v(&f.e, id), v(&f.e, 300i128), v(&f.e, 700i128)]
             )
+            .unwrap()
         );
     }
 
@@ -1328,13 +1346,13 @@ mod tests {
         let stats_before = f.client.dispute_stats();
         assert_eq!(stats_before, (0, 0, 0));
 
-        f.client.raise_dispute(&d, &(id as u64), &None);
+        f.client.raise_dispute(&d, &id, &None);
         let stats_after = f.client.dispute_stats();
         assert_eq!(stats_after, (1, 0, 0));
 
         let claimant_disputes = f.client.get_disputes_by_claimant(&d);
         assert_eq!(claimant_disputes.len(), 1);
-        assert_eq!(claimant_disputes.get(0).unwrap().escrow_id, id as u64);
+        assert_eq!(claimant_disputes.get(0).unwrap().escrow_id, id);
     }
 
     #[test]
@@ -1362,6 +1380,41 @@ mod tests {
         f.client
             .emergency_withdraw(&f.admin, &recipient, &token_address, &400);
         assert_eq!(token.balance(&recipient), 400);
+    }
+
+    #[test]
+    fn replace_split_recipient_updates_the_recipient() {
+        let f = Fixture::new();
+        let sender = Address::generate(&f.e);
+        let old = Address::generate(&f.e);
+        let new = Address::generate(&f.e);
+        let split = crate::splitter::SplitRecord {
+            id: 1,
+            sender: sender.clone(),
+            recipients: vec![
+                &f.e,
+                crate::splitter::SplitRecipient {
+                    recipient: old.clone(),
+                    bps: 10_000,
+                },
+            ],
+            active: true,
+        };
+        f.e.as_contract(&f.contract_id, || {
+            f.e.storage()
+                .persistent()
+                .set(&crate::splitter::SplitterDataKey::Split(1), &split);
+        });
+
+        f.client.replace_split_recipient(&1, &old, &new);
+
+        let updated: crate::splitter::SplitRecord = f.e.as_contract(&f.contract_id, || {
+            f.e.storage()
+                .persistent()
+                .get(&crate::splitter::SplitterDataKey::Split(1))
+                .unwrap()
+        });
+        assert_eq!(updated.recipients.get(0).unwrap().recipient, new);
     }
 }
 
@@ -1437,15 +1490,6 @@ pub mod testing {
         Bytes::from_slice(e, &std::vec![fill; len as usize])
     }
 }
-/// Replaces an existing recipient on a split with a new, unique recipient address.
-    pub fn replace_split_recipient(
-        env: Env,
-        split_id: u64,
-        old_recipient: Address,
-        new_recipient: Address,
-    ) -> Result<(), SplitterError> {
-        Splitter::replace_split_recipient(&env, split_id, old_recipient, new_recipient)
-    }
     /// Adds `amount` tokens to an existing active escrow on behalf of `depositor`.
     pub fn topup_escrow(
         env: Env,
