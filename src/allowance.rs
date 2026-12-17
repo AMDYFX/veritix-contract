@@ -206,7 +206,7 @@ pub fn increase_allowance(
 pub fn decrease_allowance(e: &Env, owner: &Address, spender: &Address, amount: i128) {
     require_non_negative(amount);
     let current = load(e, owner, spender);
-    let new_amount = current.amount.saturating_sub(amount);
+    let new_amount = current.amount.saturating_sub(amount).max(0);
     store(e, owner, spender, new_amount, current.expiration_ledger);
 }
 

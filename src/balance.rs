@@ -209,7 +209,7 @@ pub fn decrease_supply(e: &Env, amount: i128) {
         )
     });
     e.storage()
-        .persistent()
+        .instance()
         .set(&DataKey::TotalSupply, &new_supply);
 }
 

@@ -815,7 +815,7 @@ mod tests {
         let f = Fixture::new();
         let (_depositor, beneficiary, _token_address, token, id) = f.escrow(1_000);
 
-        f.client.release_escrow(&Address::generate(&f.e), &id);
+        f.client.release_escrow(&f.admin, &id);
 
         assert_eq!(token.balance(&beneficiary), 1_000);
         assert_eq!(token.balance(&f.contract), 0);
@@ -826,7 +826,7 @@ mod tests {
         let f = Fixture::new();
         let (_depositor, _beneficiary, _token_address, _token, id) = f.escrow(1_000);
 
-        f.client.release_escrow(&Address::generate(&f.e), &id);
+        f.client.release_escrow(&f.admin, &id);
 
         assert_eq!(f.client.get_escrow(&id).status, EscrowStatus::Released);
         assert!(f.client.is_escrow_settled(&id));
@@ -837,7 +837,7 @@ mod tests {
         let f = Fixture::new();
         let (_depositor, _beneficiary, token_address, _token, id) = f.escrow(1_000);
 
-        f.client.release_escrow(&Address::generate(&f.e), &id);
+        f.client.release_escrow(&f.admin, &id);
 
         assert_eq!(f.locked(&token_address), 0);
     }

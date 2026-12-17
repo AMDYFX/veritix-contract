@@ -99,9 +99,9 @@ fn a_partial_spend_does_not_extend_the_deadline() {
 }
 
 #[test]
-fn an_expired_allowance_still_reports_its_expiration() {
-    // The amount alone cannot tell an expired grant from a grant that never
-    // existed; the expiration view is what distinguishes them.
+fn an_expired_allowance_reports_zero_expiration() {
+    // An expired grant reports `0`, like one that never existed, rather than a
+    // stale deadline (see `allowance_expiration`).
     let f = Fixture::new();
     let holder = f.fund(1_000);
     let spender = Address::generate(&f.e);
@@ -109,7 +109,7 @@ fn an_expired_allowance_still_reports_its_expiration() {
     f.e.ledger().set_sequence_number(1_001);
 
     assert_eq!(f.client.allowance(&holder, &spender), 0);
-    assert_eq!(f.client.allowance_expiration(&holder, &spender), 1_000);
+    assert_eq!(f.client.allowance_expiration(&holder, &spender), 0);
 }
 
 #[test]
