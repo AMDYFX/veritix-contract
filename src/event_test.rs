@@ -207,7 +207,6 @@ fn a_rejected_operation_emits_no_event() {
     let f = Fixture::new();
     let from = f.fund(100);
     let to = Address::generate(&f.e);
-    let before = f.e.events().all().events().len();
 
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let client: &VeriTixPayClient<'static> = &f.client;
@@ -215,7 +214,8 @@ fn a_rejected_operation_emits_no_event() {
     }));
 
     assert!(result.is_err());
-    assert_eq!(f.e.events().all().events().len(), before);
+    // `events().all()` only covers the last invocation, which is the failed one.
+    assert_eq!(f.e.events().all().events().len(), 0);
 }
 
 #[test]
@@ -264,7 +264,7 @@ fn every_storage_key_referenced_by_events_is_part_of_the_declared_layout() {
     f.e.as_contract(&f.contract_id, || {
         f.e.storage()
             .persistent()
-            .set(&DataKey::EscrowLocked(holder.clone()), &250);
+            .set(&DataKey::EscrowLocked(holder.clone()), &250_i128);
     });
 
     assert_eq!(f.client.escrow_locked(&holder), 250);
