@@ -141,7 +141,7 @@ fn seed_full(
 
 #[test]
 fn raise_dispute_opens_and_views_agree() {
-    let (e, cid, _resolver, depositor, beneficiary, id) = setup();
+    let (e, cid, resolver, depositor, beneficiary, id) = setup();
     let client = DisputeHarnessClient::new(&e, &cid);
     seed_escrow(
         &e,
@@ -151,7 +151,7 @@ fn raise_dispute_opens_and_views_agree() {
         100,
     );
 
-    client.raise_dispute(&depositor, &id, &None);
+    client.raise_dispute(&depositor, &id, &Some(resolver.clone()));
 
     assert!(client.is_dispute_open(&id));
     let record = client.get_dispute(&id);
@@ -171,7 +171,7 @@ fn is_dispute_open_is_false_without_a_dispute() {
 #[test]
 #[should_panic(expected = "DisputeAlreadyOpen")]
 fn raise_dispute_twice_rejects() {
-    let (e, cid, _resolver, depositor, beneficiary, id) = setup();
+    let (e, cid, resolver, depositor, beneficiary, id) = setup();
     let client = DisputeHarnessClient::new(&e, &cid);
     seed_escrow(
         &e,
@@ -181,8 +181,8 @@ fn raise_dispute_twice_rejects() {
         100,
     );
 
-    client.raise_dispute(&depositor, &id, &None);
-    client.raise_dispute(&depositor, &id, &None);
+    client.raise_dispute(&depositor, &id, &Some(resolver.clone()));
+    client.raise_dispute(&depositor, &id, &Some(resolver.clone()));
 }
 
 #[test]

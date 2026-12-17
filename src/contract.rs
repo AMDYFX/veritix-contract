@@ -1269,6 +1269,7 @@ mod tests {
         let f = Fixture::new();
         let (depositor, _beneficiary, _token_address, _token, id) = f.escrow(1_000);
 
+        f.e.ledger().set_sequence_number(2_001);
         f.client.refund_escrow(&depositor, &id);
 
         assert!(f.client.is_escrow_settled(&id));
