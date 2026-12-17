@@ -18,7 +18,7 @@ fn last_event(e: &Env) -> (std::vec::Vec<xdr::ScVal>, xdr::ScVal) {
     let xdr::ContractEventBody::V0(body) = &last.body else {
         panic!("expected a v0 contract event");
     };
-    (body.topics.clone(), body.data.clone())
+    (body.topics.to_vec(), body.data.clone())
 }
 
 /// The data of the most recent event, decoded as the standard `[T]` vector.
@@ -28,6 +28,8 @@ fn last_event_data_items(e: &Env) -> std::vec::Vec<xdr::ScVal> {
         panic!("expected vec-shaped event data, got a scalar");
     };
     items
+        .expect("expected vec-shaped event data")
+        .to_vec()
 }
 
 #[test]
