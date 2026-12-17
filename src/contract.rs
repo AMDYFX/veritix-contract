@@ -2,7 +2,7 @@ use crate::metadata::{self, TokenMetadata};
 use crate::storage_types::{
     bump_instance, DataKey, EscrowRecord, RecurringExecution, RecurringPayment,
 };
-use crate::{admin, allowance, balance, escrow, recurring, whitelist};
+use crate::{admin, allowance, balance, escrow, fee, recurring, whitelist};
 use soroban_sdk::{contract, contractimpl, Address, Env, String, Vec};
 
 #[contract]
@@ -199,6 +199,14 @@ impl VeriTixPay {
     pub fn max_supply(e: Env) -> i128 {
         bump_instance(&e);
         balance::max_supply(&e)
+    }
+
+    /// Sets the protocol fee and its treasury. Admin-only.
+    ///
+    /// Authorization is enforced by `fee::set_protocol_fee`.
+    pub fn set_protocol_fee(e: Env, admin_addr: Address, fee_bps: u32, treasury: Address) {
+        bump_instance(&e);
+        fee::set_protocol_fee(&e, &admin_addr, fee_bps, &treasury);
     }
 
     /// Pauses or resumes all token movement. Admin-only (#1261).
@@ -792,6 +800,19 @@ mod tests {
 
     fn panics<R>(f: impl FnOnce() -> R) -> bool {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).is_err()
+    }
+
+    #[test]
+    fn set_protocol_fee_updates_the_fee_and_treasury() {
+        let f = Fixture::new();
+        let treasury = Address::generate(&f.e);
+
+        f.client.set_protocol_fee(&f.admin, &250, &treasury);
+
+        let fee_bps = f.e.as_contract(&f.contract_id, || fee::get_fee_bps(&f.e));
+        let stored_treasury = f.e.as_contract(&f.contract_id, || fee::get_treasury(&f.e));
+        assert_eq!(fee_bps, 250);
+        assert_eq!(stored_treasury, Some(treasury));
     }
 
     // ---- create_escrow (prerequisite) -----------------------------------
