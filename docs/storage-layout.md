@@ -46,6 +46,7 @@ persistent.
 | `Name` | The token name. | Persistent |
 | `Symbol` | The token symbol. | Persistent |
 | `Decimals` | The number of decimals the token uses. | Persistent |
+| `ProtocolFeeTreasury` | The treasury address receiving protocol fees. | Persistent |
 | `Escrow(u64)` | An escrow held under its id, for lifecycle and settlement tracking. | Persistent |
 | `EscrowRecord(u32)` | An escrow record held under its id. | Persistent |
 | `EscrowCount` | Number of escrows created so far (also the next escrow id). | Persistent |
